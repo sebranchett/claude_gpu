@@ -21,7 +21,6 @@ Scripts that build Yambo 5.3.0 on DelftBlue twice, for the A100 GPU nodes and fo
 | Sources | `src/` in the installation (from `00_fetch_sources.sh`) |
 | Builds | `build/gpu/yambo-5.3.0/`, `build/cpu/yambo-5.3.0/`: the build tree *is* the installation, never delete it |
 | Modulefiles | `modulefiles/yambo-gpu/5.3.0.lua`, `modulefiles/yambo-cpu/5.3.0.lua` |
-| Validated results | `reference/cpu_p1_5.3.0/` (run order step 6) |
 | Test runs | `/scratch/$USER/yambo_5.3.0_tests/<label>` |
 | These scripts | a clone of this repository, anywhere (e.g. `/scratch/$USER/claude_gpu`) |
 
@@ -65,11 +64,6 @@ Submit every job **from the scripts directory**: the jobs find `common.sh` throu
    python3 -I 08_compare.py /scratch/$USER/yambo_5.3.0_tests/{cpu_p1,cpu_p2,gpu_small,gpu_a100_4gpu}
    ```
    Tolerances: QP corrections 5 meV, spectra 1 %, Haydock spectra 2 % (the solver's own accuracy). It also prints each step's wall time and the speed-up against the reference.
-6. **Keep the reference** once validation has passed, for comparing the next version:
-   ```bash
-   ref=/projects/electronic_structure/yambo_5.3.0_2026/reference/cpu_p1_5.3.0
-   mkdir -p $ref && cp /scratch/$USER/yambo_5.3.0_tests/cpu_p1/{o-*,r-*,timings.tsv} $ref/
-   ```
 
 ## Options
 
@@ -112,12 +106,12 @@ module load yambo-gpu/5.3.0     # or yambo-cpu/5.3.0
 
 ## Known limitations
 
-- **Screening and BSE kernel are slow on the GPU.** The GPU build computes the screening (`Xo (procedure)` in the `r-*` reports) on one host thread, whatever `X_Threads` says, so a bigger GPU does not help. The BSE kernel (`X T_space Kernel`) is also slower than on a CPU node. Both split over MPI tasks, so use one task per GPU on all 4 GPUs of a `gpu-a100` node. Compared with a full compute-p2 node (earlier CPU build, 32 × 2):
+- **Screening and BSE kernel are slow on the GPU.** The GPU build computes the screening (`Xo (procedure)` in the `r-*` reports) on one host thread, whatever `X_Threads` says, so a bigger GPU does not help. The BSE kernel (`X T_space Kernel`) is also slower than on a CPU node. Both split over MPI tasks, so use one task per GPU on all 4 GPUs of a `gpu-a100` node. Compared with a full compute-p2 node (32 × 2):
 
   | Layout | GW | BSE Haydock |
   |---|---|---|
-  | 4 tasks on 4 A100s | 3.3× faster | 1.4× slower |
-  | 1 task on 1 A100 | same | 4.5× slower |
+  | 4 tasks on 4 A100s | 3.2× faster | 1.4× slower |
+  | 1 task on 1 A100 | same | 4.4× slower |
 
   Details in [UPGRADING.md](UPGRADING.md#yambo-behaviour-worth-knowing). We use Yambo as released.
 - **MIG slices** (`gpu-a100-small`) cannot exchange data GPU-to-GPU: `04` tests the multi-GPU code path, not multi-GPU speed. `07` measures that.

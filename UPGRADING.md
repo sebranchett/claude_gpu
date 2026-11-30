@@ -14,7 +14,7 @@ What we learned building Yambo 5.3.0 on DelftBlue (November 2026), so the next v
    - `EXT_CHECKS` in `build_yambo.sh` against the `do_*` switches in the new `config/mk/global/defs.mk`: a library Yambo added or renamed needs a line, or its failure goes unnoticed.
 5. **SAVE** (`03`). Check the new `p2y` reads the project QE's output.
 6. **Tests** (`04`–`07`). "X not found in Y.in" means Yambo renamed an input variable: write an input by hand (`yambo -F test.in <options>`) to find the new name, and fix it in `example/yambo_hBN_gpu.slurm`. Also update the module and SAVE defaults at its top.
-7. **Compare** (`08`) with the new CPU run, and with the previous version's reference, `/projects/electronic_structure/yambo_5.3.0_2026/reference/cpu_p1_5.3.0`: the physics should not change. Then keep the new reference (README step 6).
+7. **Compare** (`08`) with the new CPU run. The previous version's output files are not kept: compare the QP corrections and wall times with the [5.3.0 reference results](#yambo-530-reference-results) below; the physics should not change. Then add the new version's results in the same form.
 8. **Known limitations.** Check whether the GPU screening and BSE kernel are still slow (see [Yambo behaviour](#yambo-behaviour-worth-knowing)); update README if not.
 
 ## DelftBlue lessons
@@ -65,7 +65,7 @@ Two steps are slow in the GPU build. They split over MPI tasks, so use one task 
 | BSE kernel, `X T_space Kernel`, mostly its `Kernel sum` (`src/bse/K_kernel.F`) | Not known; a separate step from `Xo` despite the similar name. On 2 MIG slices 22.5 s, against 6.4 s on a compute-p2 node | 35.1 s (sum) | 10.0 s |
 
 - **Haydock accuracy.** The solver stops at about 2 % (`BSHayTrs=-0.02`), so eps from different parallel layouts differs by about that much; `08_compare.py` judges `haydock` files at 2 %. EEL can differ more: Yambo extends eps beyond the computed energy window for it ("Possible inaccuracy in the EPS prolungation"). The 4-GPU run's EEL was 5 % off the CPU run's, although it had converged further (0.69 % in 64 iterations, against 1.44 % in 59). So an occasional EEL DIFF is expected: compare `Accuracy (reached)` in the two `r-bse_h_*` reports.
-- **Haydock can converge to a wrong spectrum, depending on the layout.** On compute-p2 with 24 tasks × 2 threads (a part-filled node), two runs on different nodes took 110 and 113 Haydock iterations instead of the usual 59. Each still reported reaching the 2 % threshold, but its spectrum was wrong at 6.0–6.3 eV: 15–25 % off the exact (diagonalized) spectrum, against 0.6–0.8 % for the runs that took 59 iterations. The two runs also differed from each other. Every other layout tried gave 59 iterations (64 on 4 A100s) and the right spectrum: 24 × 2 on compute-p1, 32 × 2 on compute-p2 (both CPU builds), and all the GPU layouts. Cause not investigated. Haydock's stopping test compares one iteration with the next, so "accuracy reached" does not prove the spectrum is right. To check a run, compare its `Iterations` line in `r-bse_h_*` with a known-good run: about twice as many means distrust it. `08_compare.py` flags it as a Haydock DIFF while GW and SLEPc agree; `09_bse_diag_check.slurm` scores Haydock runs against the exact spectrum.
+- **Haydock can converge to a wrong spectrum, depending on the layout.** On compute-p2 with 24 tasks × 2 threads (a part-filled node), two runs on different nodes took 110 and 113 Haydock iterations instead of the usual 59. Each still reported reaching the 2 % threshold, but its spectrum was wrong at 6.0–6.3 eV: 15–25 % off the exact (diagonalized) spectrum, against 0.6–0.8 % for the runs that took 59 iterations. The two runs also differed from each other. Every other layout tried gave 59 iterations (64 on 4 A100s) and the right spectrum: 24 × 2 on compute-p1, 32 × 2 on compute-p2 (both CPU builds), and all the GPU layouts. Cause not investigated. Haydock's stopping test compares one iteration with the next, so "accuracy reached" does not prove the spectrum is right. To check a run, compare its `Iterations` line in `r-bse_h_*` with a known-good run: about twice as many means distrust it. `08_compare.py` flags it as a Haydock DIFF while GW and SLEPc agree.
 - **Build defaults.** nvfortran flags `-O1 -gopt`, single precision; kept. In 5.3.0 OpenACC switches OpenMP off, hence CUDA Fortran.
 
 ## Decisions
@@ -84,12 +84,16 @@ Two steps are slow in the GPU build. They split over MPI tasks, so use one task 
 
 ## Yambo 5.3.0 reference results
 
-Reference: the first CPU build (made on compute-p2, run on a full compute-p2 node). Every run agrees within tolerance (QP within 0.56 meV), except the 4-GPU run's Haydock EEL (5 %; see [Haydock accuracy](#yambo-behaviour-worth-knowing)). Valence QP corrections −0.66 to −0.86 eV, conduction +0.71 to +1.43 eV. Results of the portable CPU build (`cpu_p1`; `cpu_p2` at 32 × 2) were pending when this was written.
+No output files are kept: these numbers are what a new version should reproduce (the test in README, 200 bands).
 
-| Step | cpu_p2, first build (32 × 2) | gpu_small (2 MIG × 2) | gpu_a100_1gpu (1 × 16) | gpu_a100_4gpu (4 × 16) |
-|---|---|---|---|---|
-| gw | 149.8 s | 88.3 s | 148.9 s | 46.0 s |
-| bse_h | 29.3 s | 70.0 s | 131.6 s | 40.7 s |
-| bse_s | 12.1 s | 8.0 s | 8.0 s | 7.8 s |
+- **Reference run:** `cpu_p1`, the CPU build on a full compute-p1 node (24 × 2).
+- **QP corrections** (`o-gw.qp`, bands 7–10 at all 14 k-points): valence −0.66 to −0.86 eV, conduction +0.71 to +1.43 eV. `cpu_p2` agrees with `cpu_p1` within 0.24 meV (tolerance 5 meV), its spectra within 17 % of tolerance. The GPU runs agreed within 0.56 meV with the CPU reference of the time (a first CPU build, since replaced); the 4-GPU run's Haydock EEL differed by 5 % (see [Haydock accuracy](#yambo-behaviour-worth-knowing)).
+- **Haydock iterations** (`Iterations` in `r-bse_h_*`): 59 on both CPU nodes and on 2 MIG slices, 64 on 4 A100s.
 
-Wall times vary about 8 % between identical runs. `gpu_a100_1gpu` came from a benchmark job since dropped. `gpu_a100_4gpu` has the layout of `07`, run with the scripts before this clean-up.
+| Step | cpu_p1 (24 × 2, reference) | cpu_p2 (32 × 2) | gpu_small (2 MIG × 2) | gpu_a100_1gpu (1 × 16) | gpu_a100_4gpu (4 × 16) |
+|---|---|---|---|---|---|
+| gw | 177.1 s | 147.7 s | 74.4 s | 148.9 s | 46.0 s |
+| bse_h | 31.3 s | 29.6 s | 56.5 s | 131.6 s | 40.7 s |
+| bse_s | 12.6 s | 11.2 s | 5.5 s | 8.0 s | 7.8 s |
+
+Wall times vary about 8 % between identical runs. The two A100 columns are earlier runs, made with the scripts before this clean-up: `gpu_a100_1gpu` from a benchmark job since dropped, `gpu_a100_4gpu` with the layout of `07`.
